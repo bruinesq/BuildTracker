@@ -352,7 +352,7 @@ textarea.field-input{resize:vertical;min-height:72px;}
 <div id="login-screen">
   <div class="pin-logo">&#9776; BuildTrack</div>
   <div class="pin-sub">Construction Project Manager</div>
-  <div class="pin-role">
+  <div class="pin-role" style="display:none"><!-- single-user app: Owner only -->
     <div class="role-opt on" id="role-owner" onclick="selectRole('owner')">&#127968; Owner</div>
     <div class="role-opt" id="role-contractor" onclick="selectRole('contractor')">&#128296; Contractor</div>
   </div>
@@ -653,6 +653,12 @@ const AUTH_FN_URL = SUPABASE_URL + '/functions/v1/auth-pin';
 const DATA_FN_URL = SUPABASE_URL + '/functions/v1/data';
 let docsTarget = null; // { vendorId, mode: 'pick'|'browse', path }
 let sessionToken = null; // issued at login, required by every dataCall()
+// Device memory: session persists 30 days in this browser (server enforces expiry)
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ try { return sessionStorage.getItem(k); } catch(e2){ return null; } } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){ try { sessionStorage.setItem(k,v); } catch(e2){} } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} try { sessionStorage.removeItem(k); } catch(e){} }
+};
 
 // ── STATE ──
 let currentUser = null, currentRole = 'owner';
@@ -744,7 +750,7 @@ async function attemptLogin() {
     }
     currentUser = out.user;
     sessionToken = out.session_token;
-    sessionStorage.setItem('bt_user', JSON.stringify({ ...out.user, role: currentRole, session_token: sessionToken }));
+    store.set('bt_user', JSON.stringify({ ...out.user, role: currentRole, session_token: sessionToken }));
     await initApp();
   } catch(e) {
     errEl.textContent = 'Connection error. Check network.';
@@ -773,7 +779,7 @@ async function changePin() {
 
 function doLogout() {
   if (sessionToken) authCall('logout', { session_token: sessionToken }).catch(() => {});
-  sessionStorage.removeItem('bt_user');
+  store.del('bt_user');
   currentUser = null; sessionToken = null; pinBuffer = ''; renderPinDots();
   document.getElementById('pin-err').textContent = '';
   document.getElementById('app').classList.add('hidden');
@@ -2323,15 +2329,15 @@ function toast(msg) {
 
 // ── BOOT — resume session or show PIN screen ──
 (function boot() {
-  const saved = sessionStorage.getItem('bt_user');
+  const saved = store.get('bt_user');
   if (saved) {
     try {
       currentUser = JSON.parse(saved);
       currentRole = currentUser.role || 'owner';
       sessionToken = currentUser.session_token || null;
-      if (!sessionToken) { sessionStorage.removeItem('bt_user'); }
+      if (!sessionToken) { store.del('bt_user'); }
       else { initApp(); return; }
-    } catch(e) { sessionStorage.removeItem('bt_user'); }
+    } catch(e) { store.del('bt_user'); }
   }
   // show PIN screen (already visible by default)
 })();
